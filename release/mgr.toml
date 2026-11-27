@@ -1,0 +1,51 @@
+# Mgrr-nx v0.4 configuration (switch/mgr-nx-deko/mgr.toml)
+sa2_renderer = "renut"
+renut_gpu_backend = "deko3d"
+
+# Resolution & FSR / Anti-Aliasing (Handheld: 540p -> 720p FSR default; Docked: 720p -> 1080p FSR default)
+sa2_render_height_handheld = 540
+sa2_render_height_docked = 720
+mgr_fsr_handheld = true
+mgr_fsr_docked = true
+sa2_renut_msaa = 0
+
+# Clocks & Threading (1020/460.8/1600 handheld stock via APM; sys-clk / Horizon OC overrides)
+mgr_official_max_clocks = true
+mgr_dev_blade_cpu_boost = false
+mgr_system_core = true
+
+# Frame pacing (strictly 30 or 60 FPS via RTSS-style pacer)
+sa2_renut_vblank_pacing = true
+mgr_renut_vsync_relaxed = true
+mgr_fps_limit = 60
+
+# Xbox physical layout (Switch B=bottom/Jump, A=right/Interact, Y=left/Light, X=top/Heavy)
+input_xbox_layout = true
+input_joycon_sideways = false
+mgr_shared_input = true
+
+# Audio & Renderer tuning
+audio_mute = false
+audio_xma_profile = false
+mgr_wwise_native_dsp = true
+banjo_renut_store_cards = false
+banjo_renut_exact_streams = true
+banjo_deko3d_alpha_spec = false
+banjo_gpu_output_trim = false
+banjo_renut_blend_skip = false
+banjo_deko3d_latency_trim = true
+
+# Diagnostics & Logging (all OFF in normal play for zero overhead; create logs/rex/perfil_pilas.flag to profile)
+log_to_file = false
+log_level = "info"
+log_async = true
+log_flush_interval = 2
+log_max_file_size_mb = 20
+log_max_files = 3
+switch_profile_report = false
+switch_profile_stacks = false
+sa2_enhancements_report_s = 0
+mgr_dump_shaders = false
+mgr_dump_memory = false
+sa2_video_s = 0
+perf_log_csv = ""
