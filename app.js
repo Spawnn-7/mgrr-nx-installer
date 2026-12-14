@@ -1,6 +1,8 @@
 import { findGame, identifyGame, lzxStep, programPath } from './lib/installer.js';
-import { FLAGS } from './lib/flags.js';
-import { LANGUAGES, formatSize, getLanguage, preferredLanguage, setLanguage, t } from './lib/i18n.js';
+import { checkGame } from './lib/game_check.js';
+import { checkUpdate, extractUpdateFromFiles, updateFromPackage } from './lib/update.js';
+import { inspectDlcFiles } from './lib/dlc.js';
+import { formatSize, getLanguage, setLanguage, t } from './lib/i18n.js';
 
 const chosenBox = document.getElementById('chosen');
 const create = document.getElementById('create');
@@ -11,23 +13,40 @@ const detected = document.getElementById('detected');
 const status = document.getElementById('status');
 const detail = document.getElementById('detail');
 const fingerprint = document.getElementById('fingerprint');
-const languages = document.getElementById('languages');
+
+const updateChosenBox = document.getElementById('update-chosen');
+const updateDetected = document.getElementById('update-detected');
+const updateStatus = document.getElementById('update-status');
+const updateDetail = document.getElementById('update-detail');
+
+const dlcChosenBox = document.getElementById('dlc-chosen');
+const dlcDetected = document.getElementById('dlc-detected');
+const dlcDetail = document.getElementById('dlc-detail');
+const dlcClear = document.getElementById('dlc-clear');
+
 const sourceLink = document.getElementById('sourceLink');
 const manifest = fetch('./release/manifest.json').then((r) => r.json());
-const LANGUAGE_KEY = 'mgr-nx-deko.language';
-// the files the player chose ([{ path, file }]) and what was found in them
-let source = null;
-let check = 0;
-// what the page shows about the chosen game, kept as data so it can be drawn again in another language
-let chosenView = null;
-let detectedView = null;
-// the frame that opened the last download
+
+let sourceEntries = null;
+let sourceIso = null;
+let matchedBuild = null;
+let completeGame = false;
+
+let updateEntries = null;
+let updateValid = false;
+let autoUpdateValid = false;
+
+let dlcEntries = [];
+let dlcSummary = null;
+
+let checkSeq = 0;
+let updateSeq = 0;
+let dlcSeq = 0;
 let downloadFrame = null;
 let busy = false;
-// whether the chosen game has all its files (an extracted folder may not): otherwise only the update can be made
-let complete = false;
+let chosenView = null;
+let detectedView = null;
 
-// On GitHub Pages (<owner>.github.io/<repository>) the source code is the owner's Mgrr-nx repository.
 if (location.hostname.endsWith('.github.io')) {
   sourceLink.href = `https://github.com/${location.hostname.split('.')[0]}/Mgrr-nx`;
 } else {
@@ -37,9 +56,7 @@ if (location.hostname.endsWith('.github.io')) {
 function log(text, error = false) {
   const line = document.createElement('div');
   line.textContent = text;
-  if (error) {
-    line.className = 'error';
-  }
+  if (error) line.className = 'error';
   logBox.appendChild(line);
   logBox.scrollTop = logBox.scrollHeight;
 }
@@ -50,20 +67,10 @@ function renderChosen() {
     chosenBox.textContent = t('nothingChosen');
     return;
   }
-  const lines = [];
   if (chosenView.game) {
     const name = chosenView.game.name || chosenView.label || 'default.xex';
-    lines.push(t('chosenGame', { name, size: formatSize(chosenView.game.size) }));
-  }
-  for (const d of chosenView.dlc) {
-    lines.push(t('chosenDlc', { name: d.name, size: formatSize(d.size) }));
-  }
-  if (chosenView.game && !chosenView.dlc.length) {
-    lines.push(t('chosenNoDlc'));
-  }
-  for (const line of lines) {
     const div = document.createElement('div');
-    div.textContent = line;
+    div.textContent = t('chosenGame', { name, size: formatSize(chosenView.game.size) });
     chosenBox.appendChild(div);
   }
 }
@@ -89,10 +96,10 @@ function renderDetected() {
       showDetected('', t('checking'));
       break;
     case 'supported':
-      showDetected('good', 'Metal Gear Rising: Revengeance', t(v.dlc ? 'supportedWithDlc' : 'supported'));
+      showDetected('good', 'Metal Gear Rising: Revengeance', t('supported'));
       break;
     case 'incomplete':
-      showDetected('bad', 'Metal Gear Rising: Revengeance', t('incompleteGame', { count: v.count, expected: v.expected }));
+      showDetected('bad', 'Metal Gear Rising: Revengeance', t('incompleteGame', { detail: v.detail }));
       break;
     case 'unsupported':
       showDetected('bad', 'Metal Gear Rising: Revengeance', t('unsupported'), v.hash);
@@ -106,28 +113,89 @@ function renderDetected() {
   }
 }
 
+function renderUpdateState(state, statusText, detailText = '', chosenLabel = '') {
+  updateChosenBox.textContent = chosenLabel || t('updateNothing');
+  if (!state) {
+    updateDetected.hidden = true;
+    return;
+  }
+  updateDetected.hidden = false;
+  updateDetected.className = `detected ${state}`;
+  updateStatus.textContent = statusText;
+  updateDetail.textContent = detailText;
+  updateDetail.hidden = !detailText;
+}
+
+function renderDlcState() {
+  dlcClear.hidden = !dlcEntries.length;
+  if (!dlcEntries.length) {
+    dlcChosenBox.textContent = t('dlcNothing');
+    dlcDetected.hidden = true;
+    return;
+  }
+  if (!dlcSummary) {
+    dlcChosenBox.textContent = t('checking');
+    dlcDetected.hidden = true;
+    return;
+  }
+  const { valid, invalid } = dlcSummary;
+  const totalSize = valid.reduce((sum, d) => sum + d.size, 0);
+  const names = valid.map((d) => d.displayName).join(', ');
+  dlcChosenBox.textContent = valid.length
+    ? t('dlcReady', { count: valid.length, size: formatSize(totalSize), names })
+    : t('dlcNothing');
+
+  if (invalid.length) {
+    dlcDetected.hidden = false;
+    dlcDetected.className = 'detected bad';
+    dlcDetail.textContent = t('dlcSkipped', { count: invalid.length, names: invalid.map((i) => i.name).join(', ') });
+  } else if (valid.length) {
+    dlcDetected.hidden = false;
+    dlcDetected.className = 'detected good';
+    dlcDetail.textContent = `${valid.length} valid Xbox 360 DLC(s)`;
+  } else {
+    dlcDetected.hidden = true;
+  }
+}
+
+function setButtons() {
+  const hasGame = Boolean(matchedBuild) && (Boolean(sourceEntries) || Boolean(sourceIso));
+  const hasTu4 = updateValid || autoUpdateValid;
+  create.disabled = busy || !hasGame || !completeGame || !hasTu4;
+  update.disabled = busy || !hasGame || !hasTu4;
+}
+
 function applyLanguage(code) {
   setLanguage(code);
   document.documentElement.lang = getLanguage();
   for (const el of document.querySelectorAll('[data-i18n]')) {
     el.textContent = t(el.dataset.i18n);
   }
-  // our own texts, with <strong>, <code> and the Sphaira link
   for (const el of document.querySelectorAll('[data-i18n-html]')) {
     el.innerHTML = t(el.dataset.i18nHtml);
   }
   renderChosen();
   renderDetected();
+  renderDlcState();
+  if (!updateEntries && !autoUpdateValid) {
+    renderUpdateState('', '', '');
+  }
 }
 
 applyLanguage('en');
 
-// The LZX step, loaded the first time an executable is not known by its file fingerprint (a rebuilt executable is then
-// recognised by its decompressed image).
 let lzxModule = null;
 async function decompressLzx(compressed, bits, size) {
   lzxModule ??= import('./wasm/lzx.mjs').then(({ default: create }) => create({ print: () => {}, printErr: () => {} }));
   return lzxStep(await lzxModule)(compressed, bits, size);
+}
+
+function wrapFile(file) {
+  return {
+    name: file.name,
+    size: file.size,
+    read: async (offset, length) => new Uint8Array(await file.slice(offset, offset + length).arrayBuffer()),
+  };
 }
 
 function asFiles(entries) {
@@ -138,38 +206,46 @@ function asFiles(entries) {
   }));
 }
 
-// Finds the game in what was chosen and identifies it as soon as it is chosen.
-// label: the name of the chosen folder (its files come without it)
-async function choose(entries, label = '') {
-  const id = ++check;
-  source = null;
-  setButtons(false);
+async function chooseGame(entries, isoFile = null, label = '') {
+  const id = ++checkSeq;
+  sourceEntries = null;
+  sourceIso = null;
+  matchedBuild = null;
+  completeGame = false;
+  autoUpdateValid = false;
+  setButtons();
   chosenView = null;
   renderChosen();
   detectedView = { kind: 'checking' };
   renderDetected();
   try {
-    const found = await findGame(asFiles(entries));
-    if (id !== check) {
-      return;
-    }
-    chosenView = { game: found.game, dlc: found.dlc, label };
+    const found = await findGame(entries ? asFiles(entries) : [], isoFile ? wrapFile(isoFile) : null);
+    if (id !== checkSeq) return;
+    chosenView = { game: found.game, label };
     renderChosen();
     if (!found.game) {
       detectedView = { kind: 'notGame', other: found.others[0] };
     } else {
-      const game = await identifyGame(found.game.files, await manifest, decompressLzx);
-      if (id !== check) {
-        return;
-      }
+      const m = await manifest;
+      const game = await identifyGame(found.game.files, m, decompressLzx);
+      if (id !== checkSeq) return;
       if (game.build) {
-        source = entries;
-        complete = found.game.files.length >= game.build.game_files;
-        detectedView = complete
-          ? { kind: 'supported', dlc: found.dlc.length > 0 }
-          : { kind: 'incomplete', count: found.game.files.length, expected: game.build.game_files };
-        setButtons(true);
-        // the program is kept by the browser now, so the package can be made even if the connection drops
+        sourceEntries = entries;
+        sourceIso = isoFile;
+        matchedBuild = game.build;
+        const problem = checkGame(game.build, found.game.files);
+        completeGame = !problem;
+        detectedView = completeGame
+          ? { kind: 'supported' }
+          : { kind: 'incomplete', detail: problem };
+
+        if (!updateEntries && found.embeddedUpdate?.length) {
+          const tuProblem = await checkUpdate(game.build, found.embeddedUpdate, game.build.update?.title);
+          if (!tuProblem) {
+            autoUpdateValid = true;
+            renderUpdateState('good', t('updateAutoValid', { count: found.embeddedUpdate.length }), '', label || 'game_root');
+          }
+        }
         const url = new URL(programPath(game.build), location.href).href;
         helper.then((controller) => controller.postMessage({ type: 'keep-program', url }), () => {});
       } else {
@@ -177,46 +253,119 @@ async function choose(entries, label = '') {
       }
     }
   } catch (error) {
-    if (id !== check) {
-      return;
-    }
+    if (id !== checkSeq) return;
     detectedView = error.code ? { kind: 'notGame', code: error.code } : { kind: 'error', message: error.message };
   }
+  setButtons();
   renderDetected();
 }
 
-document.getElementById('package').addEventListener('change', async (event) => {
-  const list = [...event.target.files];
-  event.target.value = '';
-  if (list.length) {
-    await choose(list.map((file) => ({ path: file.name, file })));
+async function chooseUpdate(entries, label = '') {
+  const id = ++updateSeq;
+  updateEntries = null;
+  updateValid = false;
+  setButtons();
+  renderUpdateState('checking', t('updateChecking'), '', label);
+  try {
+    const m = await manifest;
+    const build = matchedBuild || m.builds[0];
+    const wrapped = asFiles(entries);
+    let files = [];
+    if (wrapped.length === 1) {
+      const pkg = await updateFromPackage(wrapped[0].read, wrapped[0].size);
+      files = pkg ? pkg.files : extractUpdateFromFiles(wrapped);
+    } else {
+      files = extractUpdateFromFiles(wrapped);
+    }
+    if (id !== updateSeq) return;
+    const problem = await checkUpdate(build, files, build.update?.title);
+    if (id !== updateSeq) return;
+    if (problem) {
+      renderUpdateState('bad', t('updateInvalid'), problem, label);
+    } else {
+      updateEntries = entries;
+      updateValid = true;
+      renderUpdateState('good', t('updateValid', { count: files.length }), build.update?.title || '', label);
+    }
+  } catch (error) {
+    if (id !== updateSeq) return;
+    renderUpdateState('bad', t('updateInvalid'), error.message, label);
   }
+  setButtons();
+}
+
+async function chooseDlc(entries) {
+  const id = ++dlcSeq;
+  dlcEntries = entries;
+  dlcSummary = null;
+  renderDlcState();
+  if (!entries.length) return;
+  const summary = await inspectDlcFiles(asFiles(entries));
+  if (id !== dlcSeq) return;
+  dlcEntries = entries.filter((e) => summary.valid.some((v) => v.name === e.path.split('/').pop()));
+  dlcSummary = summary;
+  renderDlcState();
+}
+
+document.getElementById('iso').addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (file) await chooseGame(null, file, file.name);
 });
 
 document.getElementById('folder').addEventListener('change', async (event) => {
   const list = [...event.target.files];
   event.target.value = '';
-  if (!list.length) {
-    return;
-  }
+  if (!list.length) return;
   const top = list[0].webkitRelativePath.split('/')[0] + '/';
-  await choose(list.map((file) => ({
+  await chooseGame(list.map((file) => ({
+    path: file.webkitRelativePath.startsWith(top) ? file.webkitRelativePath.slice(top.length) : file.webkitRelativePath,
+    file,
+  })), null, top.slice(0, -1));
+});
+
+document.getElementById('update-file').addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (file) await chooseUpdate([{ path: file.name, file }], file.name);
+});
+
+document.getElementById('update-folder').addEventListener('change', async (event) => {
+  const list = [...event.target.files];
+  event.target.value = '';
+  if (!list.length) return;
+  const top = list[0].webkitRelativePath.split('/')[0] + '/';
+  await chooseUpdate(list.map((file) => ({
     path: file.webkitRelativePath.startsWith(top) ? file.webkitRelativePath.slice(top.length) : file.webkitRelativePath,
     file,
   })), top.slice(0, -1));
 });
 
-// The zip is served by sw.js as a normal browser download, streamed while it is being generated.
+document.getElementById('dlc').addEventListener('change', async (event) => {
+  const list = [...event.target.files];
+  event.target.value = '';
+  if (list.length) await chooseDlc(list.map((file) => ({ path: file.name, file })));
+});
+
+document.getElementById('dlc-folder').addEventListener('change', async (event) => {
+  const list = [...event.target.files];
+  event.target.value = '';
+  if (list.length) await chooseDlc(list.map((file) => ({ path: file.name, file })));
+});
+
+dlcClear.addEventListener('click', () => {
+  dlcEntries = [];
+  dlcSummary = null;
+  renderDlcState();
+});
+
 async function downloadHelper() {
   if (!('serviceWorker' in navigator)) {
     throw new Error('noStreaming');
   }
-  // the browser checks sw.js itself with the server on every visit, not with its own cache (see fetchFresh in sw.js)
   await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
   const registration = await navigator.serviceWorker.ready;
   if (navigator.serviceWorker.controller) {
-    // a new version of the page brings a new sw.js, which takes over this page while it is open: the files of this
-    // visit came through the old one, so the page loads again once, unless the player has already chosen a game
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!chosenView && !reloading) {
         reloading = true;
@@ -226,18 +375,14 @@ async function downloadHelper() {
   }
   if (!navigator.serviceWorker.controller) {
     const claimed = new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
-    // a forced reload (Ctrl+F5) opens the page without its service worker, which then has to take it back
     registration.active.postMessage({ type: 'claim' });
     await claimed;
   }
-  // a copy of every page file, so the page can be used again without a connection
   navigator.serviceWorker.controller.postMessage({ type: 'keep-page' });
   return navigator.serviceWorker.controller;
 }
 let reloading = false;
 if ('serviceWorker' in navigator) {
-  // sw.js asks every open page which version it is when a new version takes over: this one answers, so it is not
-  // reloaded under the player (see refreshOldPages in sw.js)
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (event.data?.type === 'version' && event.ports[0]) {
       event.ports[0].postMessage('current');
@@ -248,16 +393,8 @@ if ('serviceWorker' in navigator) {
 const helper = downloadHelper();
 helper.catch(() => {});
 
-function setButtons(enabled) {
-  create.disabled = !enabled || busy || !complete;
-  update.disabled = !enabled || busy;
-}
-
-// update: only the program and the shaders, for a folder that is already on the SD card.
 async function makePackage(onlyUpdate) {
-  if (!source || busy) {
-    return;
-  }
+  if ((!sourceEntries && !sourceIso) || busy) return;
   let controller;
   try {
     controller = await helper;
@@ -267,7 +404,7 @@ async function makePackage(onlyUpdate) {
   }
   const filename = onlyUpdate ? 'Mgrr-nx-update.zip' : 'Mgrr-nx.zip';
   busy = true;
-  setButtons(false);
+  setButtons();
   bar.hidden = false;
   bar.value = 0;
   logBox.textContent = '';
@@ -279,7 +416,7 @@ async function makePackage(onlyUpdate) {
     clearInterval(keepAlive);
     worker.terminate();
     busy = false;
-    setButtons(Boolean(source));
+    setButtons();
   };
   worker.onmessage = async ({ data }) => {
     if (data.type === 'log') {
@@ -292,8 +429,6 @@ async function makePackage(onlyUpdate) {
       const registered = new Promise((resolve) => (ack.port1.onmessage = resolve));
       controller.postMessage({ type: 'download', id, filename, size: data.size }, [channel.port2, ack.port2]);
       await registered;
-      // a hidden frame opens the download: its request is a navigation, which always reaches the service worker
-      // (Chrome sends the request of an <a download> link straight to the network, where the file does not exist)
       downloadFrame?.remove();
       downloadFrame = document.createElement('iframe');
       downloadFrame.hidden = true;
@@ -313,7 +448,15 @@ async function makePackage(onlyUpdate) {
     log(t('error', { message: event.message }), true);
     finish();
   };
-  worker.postMessage({ entries: source, lang: getLanguage(), update: onlyUpdate, port: channel.port1 }, [channel.port1]);
+  worker.postMessage({
+    entries: sourceEntries,
+    isoFile: sourceIso,
+    updateEntries,
+    dlcEntries,
+    lang: getLanguage(),
+    update: onlyUpdate,
+    port: channel.port1,
+  }, [channel.port1]);
 }
 
 create.addEventListener('click', () => makePackage(false));

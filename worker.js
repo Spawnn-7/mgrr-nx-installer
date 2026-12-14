@@ -4,6 +4,8 @@ import createLzxModule from './wasm/lzx.mjs';
 import createRenutHlslModule from './wasm/renut_hlsl.mjs';
 import createSpirvCrossModule from './wasm/spirv_cross.mjs';
 import { createPackage, findGame, identifyGame, lzxStep, programPath } from './lib/installer.js';
+import { extractUpdateFromFiles, updateFromPackage } from './lib/update.js';
+import { inspectDlcFiles } from './lib/dlc.js';
 import { setLanguage, t } from './lib/i18n.js';
 
 const log = (text) => postMessage({ type: 'log', text });
@@ -64,13 +66,30 @@ function portSink(port) {
   };
 }
 
-// The files the page received from the player, in the form lib/installer.js reads them.
-function chosenFiles(entries) {
+function wrapFile(file) {
+  return {
+    size: file.size,
+    name: file.name,
+    read: async (offset, length) => new Uint8Array(await file.slice(offset, offset + length).arrayBuffer()),
+  };
+}
+
+function chosenFiles(entries = []) {
   return entries.map(({ path, file }) => ({
     path,
     size: file.size,
     read: async (offset, length) => new Uint8Array(await file.slice(offset, offset + length).arrayBuffer()),
   }));
+}
+
+async function resolveUpdateFiles(updateEntries = []) {
+  if (!updateEntries.length) return [];
+  const wrapped = chosenFiles(updateEntries);
+  if (wrapped.length === 1) {
+    const pkg = await updateFromPackage(wrapped[0].read, wrapped[0].size);
+    if (pkg) return pkg.files;
+  }
+  return extractUpdateFromFiles(wrapped);
 }
 
 const quiet = () => ({ print: () => {}, printErr: () => {} });
@@ -80,7 +99,8 @@ self.onmessage = async ({ data }) => {
   const sink = portSink(data.port);
   try {
     log(t('readingFiles'));
-    const chosen = await findGame(chosenFiles(data.entries));
+    const iso = data.isoFile ? wrapFile(data.isoFile) : null;
+    const chosen = await findGame(chosenFiles(data.entries || []), iso);
     if (!chosen.game) {
       throw new Error(t('noGame'));
     }
@@ -90,12 +110,16 @@ self.onmessage = async ({ data }) => {
     if (!build) {
       throw new Error(t('notSupportedYet', { hash: xexHash }));
     }
+
+    const updateFiles = await resolveUpdateFiles(data.updateEntries || []);
+    const dlcEntries = chosenFiles(data.dlcEntries || []);
+    const { valid: dlcFiles } = dlcEntries.length ? await inspectDlcFiles(dlcEntries) : { valid: [] };
+
     log(t('downloadingBuild'));
     const [nro, licenses, settings, renutShaderCommon] = await Promise.all([
       fetchBytes(programPath(build)),
       fetchBytes('./release/LICENSES.txt'),
       fetchBytes('./release/mgr.toml'),
-      // the deko3d renderer's translator header (mgr-nx-deko's app/thirdparty/reblue-XenosRecomp/XenosRecomp/)
       fetchBytes('./renut_shader_common.h'),
     ]);
     const nroHash = await sha256(nro);
@@ -110,7 +134,8 @@ self.onmessage = async ({ data }) => {
     };
     const release = { manifest, nro, licenses, settings, renutShaderCommon };
     const result = await createPackage(chosen, release, modules, sink, log, progress,
-      (size) => postMessage({ type: 'size', size }), { update: Boolean(data.update) });
+      (size) => postMessage({ type: 'size', size }),
+      { update: Boolean(data.update), updateFiles, dlcFiles });
     postMessage({ type: 'done', result });
   } catch (error) {
     const message = error.message || String(error);

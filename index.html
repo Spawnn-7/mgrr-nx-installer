@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mgrr-nx installer</title>
-  <meta name="description" content="Builds the Nintendo Switch package of Metal Gear Rising: Revengeance (Mgrr-nx v0.4) from your own Xbox 360 copy, in your browser.">
+  <title>Mgrr-nx v1.0 installer</title>
+  <meta name="description" content="Builds the Nintendo Switch package of Metal Gear Rising: Revengeance (Mgrr-nx v1.0) from your own Xbox 360 copy, in your browser.">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -19,7 +19,6 @@
     html { background: var(--bg); }
     body { margin: 0; min-height: 100vh; color: var(--text); background: var(--bg);
       font: clamp(15px, 1.7vh, 16px)/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-    /* a night sky in the colours of the game's key art: blue, violet and a rose glow, with a fast streak */
     body::before { content: ""; position: fixed; inset: 0; z-index: -1;
       background:
         linear-gradient(115deg, transparent 46%, rgba(245, 197, 24, .08) 48%, transparent 50%),
@@ -52,14 +51,9 @@
     button.primary:not(:disabled):hover { background: #3f7bff; }
     button:disabled { background: #1c2340; border-color: #1c2340; color: #6f7894; cursor: default; }
     input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
-    .hint { margin: calc(var(--pad) * .5) 0 0; }
-    .guide { margin: calc(var(--pad) * .5) 0 0; padding: calc(var(--pad) * .4) calc(var(--pad) * .6);
-      background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
-    .guide summary { cursor: pointer; font-weight: 700; }
-    .guide ol { margin: .5em 0; padding-left: 1.4em; }
-    .guide li { margin: .35em 0; }
-    .guide p { margin: .5em 0; }
-    .guide code { word-break: break-all; }
+    .hint { margin: calc(var(--pad) * .5) 0 0; color: var(--muted); }
+    .reqs { margin: calc(var(--pad) * .5) 0 0; padding-left: 1.3em; }
+    .reqs li { margin: .4em 0; }
     .note { margin: calc(var(--pad) * .6) 0 0; padding: calc(var(--pad) * .45) calc(var(--pad) * .6);
       background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
     .note.warn { border-color: rgba(245, 197, 24, .6); }
@@ -68,17 +62,17 @@
     .choices button { margin: 0; }
     .choices button + .flow { margin-top: calc(var(--pad) * .7); }
     .detected { display: flex; align-items: center; gap: 14px; margin-top: calc(var(--pad) * .7); background: var(--inset);
-      border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; min-height: 64px; }
+      border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; min-height: 58px; }
     .detected.good { border-color: var(--good); }
     .detected.bad { border-color: var(--bad); }
     .detected img { width: 44px; height: 44px; border-radius: 10px; flex: none; }
-    .detected .status { font-size: 1.2rem; font-weight: 800; }
+    .detected .status { font-size: 1.15rem; font-weight: 800; }
     .detected .detail { color: var(--muted); font-size: .92rem; }
     .detected.good .detail { color: var(--good); }
     .detected.bad .detail { color: var(--bad); }
     .fingerprint { font: 12px ui-monospace, monospace; word-break: break-all; user-select: all; }
     progress { width: 100%; height: 12px; margin-top: calc(var(--pad) * .7); accent-color: var(--accent); }
-    #log { font: 13px/1.45 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; max-height: 9.5em;
+    #log { font: 13px/1.45 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; max-height: 11em;
       overflow: auto; margin: 8px 0 0; }
     .error { color: var(--bad); }
     ol { margin: 0; padding-left: 20px; }
@@ -106,32 +100,30 @@
 <main>
   <header>
     <img class="logo" src="icons/cover.jpg" width="474" height="584" alt="Metal Gear Rising: Revengeance">
-    <h1>Mgrr-nx <span class="accent">installer</span></h1>
-    <p class="lead" data-i18n-html="lead">Builds the <strong>Nintendo Switch</strong> package of <strong>Metal Gear Rising: Revengeance</strong> from your own <strong>Xbox 360</strong> copy. Everything runs in <strong>this browser</strong>.</p>
+    <h1>Mgrr-nx <span class="accent">v1.0 installer</span></h1>
+    <p class="lead" data-i18n-html="lead"></p>
   </header>
 
-  <section>
-    <h2 data-i18n="step1">1. Choose your game</h2>
-    <label class="button" for="folder" data-i18n="formatFolder">Folder</label>
-    <input id="package" type="file" multiple>
-    <input id="folder" type="file" webkitdirectory>
-    <p class="note" data-i18n-html="ownCopy"></p>
-    <p class="hint" data-i18n-html="formatHint"></p>
-    <details class="guide">
-      <summary data-i18n="isoGuideTitle">How do I extract the ISO of my disc?</summary>
-      <div data-i18n-html="isoGuide"></div>
-    </details>
-    <div class="chosen" id="chosen">Nothing chosen yet.</div>
+  <section id="requirements">
+    <h2 data-i18n="reqsTitle"></h2>
+    <p class="hint" data-i18n="reqsIntro"></p>
+    <ul class="reqs">
+      <li data-i18n-html="reqSwitch"></li>
+      <li data-i18n-html="reqGame"></li>
+      <li data-i18n-html="reqUpdate"></li>
+      <li data-i18n-html="reqDlc"></li>
+    </ul>
   </section>
 
   <section>
-    <h2 data-i18n="step2">2. Create the package</h2>
-    <div class="choices">
-      <p class="flow" data-i18n-html="step2First">If you are installing the game for the first time, use:</p>
-      <button id="create" class="primary" disabled data-i18n="create">Create Mgrr-nx.zip</button>
-      <p class="flow" data-i18n-html="step2Update"></p>
-      <button id="update" disabled data-i18n="createUpdate">Create Mgrr-nx-update.zip</button>
-    </div>
+    <h2 data-i18n="step1"></h2>
+    <label class="button" for="iso" data-i18n="formatIso"></label>
+    <label class="button" for="folder" data-i18n="formatFolder"></label>
+    <input id="iso" type="file" accept=".iso">
+    <input id="folder" type="file" webkitdirectory>
+    <p class="note" data-i18n-html="ownCopy"></p>
+    <p class="hint" data-i18n-html="formatHint"></p>
+    <div class="chosen" id="chosen"></div>
     <div class="detected" id="detected" hidden>
       <img src="icons/icon-192.png" width="44" height="44" alt="">
       <div>
@@ -140,12 +132,52 @@
         <div class="fingerprint" id="fingerprint" hidden></div>
       </div>
     </div>
+  </section>
+
+  <section id="update-step">
+    <h2 data-i18n="stepUpdate"></h2>
+    <label class="button" for="update-file" data-i18n="updateFileBtn"></label>
+    <label class="button" for="update-folder" data-i18n="updateFolderBtn"></label>
+    <input id="update-file" type="file">
+    <input id="update-folder" type="file" webkitdirectory>
+    <p class="hint" data-i18n-html="updateHint"></p>
+    <div class="chosen" id="update-chosen"></div>
+    <div class="detected" id="update-detected" hidden>
+      <div>
+        <div class="status" id="update-status"></div>
+        <div class="detail" id="update-detail"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="dlc-step">
+    <h2 data-i18n="stepDlc"></h2>
+    <label class="button" for="dlc" data-i18n="dlcFilesBtn"></label>
+    <label class="button" for="dlc-folder" data-i18n="dlcFolderBtn"></label>
+    <button id="dlc-clear" type="button" hidden data-i18n="dlcClearBtn"></button>
+    <input id="dlc" type="file" multiple>
+    <input id="dlc-folder" type="file" webkitdirectory>
+    <p class="hint" data-i18n-html="dlcHint"></p>
+    <div class="chosen" id="dlc-chosen"></div>
+    <div class="detected" id="dlc-detected" hidden>
+      <div class="detail" id="dlc-detail"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-i18n="step2"></h2>
+    <div class="choices">
+      <p class="flow" data-i18n-html="step2First"></p>
+      <button id="create" class="primary" disabled data-i18n="create"></button>
+      <p class="flow" data-i18n-html="step2Update"></p>
+      <button id="update" disabled data-i18n="createUpdate"></button>
+    </div>
     <progress id="bar" max="1" value="0" hidden></progress>
     <div id="log" role="log" aria-live="polite"></div>
   </section>
 
   <section>
-    <h2 data-i18n="step3">3. Copy it to the Switch</h2>
+    <h2 data-i18n="step3"></h2>
     <ol>
       <li data-i18n-html="step3Extract"></li>
       <li data-i18n-html="step3Start"></li>
@@ -156,7 +188,7 @@
 
   <footer>
     <p class="source"><a id="sourceLink" target="_blank" rel="noopener" data-i18n="sourceCode">Source code</a></p>
-    <p class="signature" data-i18n="signature">Mgrr-nx v0.4</p>
+    <p class="signature" data-i18n="signature"></p>
     <p class="legal" data-i18n="legal"></p>
   </footer>
 </main>

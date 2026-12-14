@@ -4,9 +4,9 @@
 // The generator sends the zip through a MessagePort, one chunk per "pull", so memory use stays bounded however big
 // the zip is.
 
-const PAGE_CACHE = 'mgr-nx-deko-page';
+const PAGE_CACHE = 'mgrr-nx-v1.0-page';
 const PROGRAM_CACHE = 'mgr-nx-deko-programs';
-// Everything the page needs to make a package except the program (about 57 MB, kept once it is used).
+// Everything the page needs to make a package except the program (about 64 MB, kept once it is used).
 const PAGE_FILES = [
   './',
   'index.html',
@@ -19,13 +19,18 @@ const PAGE_FILES = [
   'icons/cover.jpg',
   'renut_shader_common.h',
   'lib/cpk.js',
+  'lib/dlc.js',
   'lib/flags.js',
   'lib/deko3d.js',
   'lib/deko3d_glsl.js',
   'lib/deko3d_package.js',
+  'lib/game_check.js',
   'lib/i18n.js',
   'lib/installer.js',
+  'lib/stfs.js',
+  'lib/update.js',
   'lib/xex.js',
+  'lib/xiso.js',
   'lib/zip.js',
   'wasm/dxc_web.mjs',
   'wasm/dxc_web.wasm',
