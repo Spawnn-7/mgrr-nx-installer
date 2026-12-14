@@ -1,6 +1,6 @@
 // Verifies Base Game (50 files), Title Update 4 (default.xexp + 7 patch_data/ files), and all 10 Xbox 360 DLCs
 // against release/manifest.json using the exact browser modules.
-// Usage: node test/tu4_dlc_node.mjs [game_root_dir] [dlc_dir]
+// Usage: node test/tu4_dlc_node.mjs <game_root_dir> <dlc_dir>
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkGame } from '../lib/game_check.js';
@@ -8,8 +8,12 @@ import { checkUpdate, extractUpdateFromFiles, updatePlacement } from '../lib/upd
 import { inspectDlcFiles } from '../lib/dlc.js';
 import { root } from './node_files.mjs';
 
-const gameRoot = process.argv[2] || 'C:\\EveryThing\\Switch\\Games\\mgr-nx-deko\\game_root';
-const dlcRoot = process.argv[3] || 'C:\\EveryThing\\Switch\\Games\\mgr dlc\\4B4E080A\\00000002';
+const gameRoot = process.argv[2];
+const dlcRoot = process.argv[3];
+if (!gameRoot || !dlcRoot) {
+  console.error('Usage: node test/tu4_dlc_node.mjs <game_root_dir> <dlc_dir>');
+  process.exit(1);
+}
 
 function walkFiles(dir, base = dir) {
   const out = [];
