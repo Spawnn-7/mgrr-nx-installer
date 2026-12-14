@@ -9,6 +9,8 @@ The web installer for **[Mgrr-nx](https://github.com/Spawnn-7/Mgrr-nx)**, a Nint
 
 Built on the [renut_nx_ultimate_installer](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_installer) workflow. Give it your own Xbox 360 copy of the game, **Title Update 4**, and optionally your **Xbox 360 DLC packages**, and it builds a ready-to-extract Switch zip entirely in your browser (nothing is uploaded).
 
+**Support / One-Time Donations (No Subscription):** [Patreon Shop](https://www.patreon.com/c/mostafakhattab/shop)
+
 ## Requirements & Files Needed
 
 | Item | Required | Format & Details |
